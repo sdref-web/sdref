@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoPortal Israel — Spatial Data Management System</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"/>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script src="https://unpkg.com/proj4@2.11.0/dist/proj4.js"></script>
+<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Figtree:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════
+   VARIABLES — Light GIS Admin Theme
+   ═══════════════════════════════════════════ */
+:root {
+  --bg:            #f0f4f8;
+  --surface:       #ffffff;
+  --surface-2:     #f7f9fc;
+  --surface-3:     #eef2f7;
+  --border:        #d1dbe8;
+  --border-2:      #e2e8f0;
+  --accent:        #2563eb;
+  --accent-hover:  #1d4ed8;
+  --accent-muted:  #eff4ff;
+  --accent-border: #bfcffd;
+  --text:          #0f172a;
+  --text-2:        #334155;
+  --muted:         #64748b;
+  --muted-2:       #94a3b8;
+  --ok:            #059669;
+  --ok-muted:      #ecfdf5;
+  --danger:        #dc2626;
+  --danger-muted:  #fef2f2;
+  --danger-border: #fca5a5;
+  --warn:          #d97706;
+  --warn-muted:    #fffbeb;
+  --warn-border:   #fcd34d;
+  --shadow-sm: 0 1px 3px rgba(15,23,42,.07), 0 1px 2px rgba(15,23,42,.05);
+  --shadow-md: 0 4px 12px rgba(15,23,42,.10), 0 2px 4px rgba(15,23,42,.06);
+  --shadow-lg: 0 16px 40px rgba(15,23,42,.13), 0 4px 10px rgba(15,23,42,.07);
+}
+
+/* ═══════════════════════════════════════════
+   RESET & BASE
+   ═══════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Figtree', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ═══════════════════════════════════════════
+   HEADER
+   ═══════════════════════════════════════════ */
+header {
+  height: 52px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  flex-shrink: 0;
+  z-index: 1000;
+  box-shadow: var(--shadow-sm);
+}
+
+.brand { display: flex; align-items: center; gap: 11px; }
+
+.brand-icon {
+  width: 26px; height: 26px;
+  background: var(--accent);
+  clip-path: polygon(50% 0%,100% 38%,82% 100%,18% 100%,0% 38%);
+  flex-shrink: 0;
+}
+
+.brand-name {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .09em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.brand-sub {
+  font-size: 10px; color: var(--muted);
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.header-right { display: flex; align-items: center; gap: 16px; }
+
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px var(--ok-muted), 0 0 6px var(--ok);
+  animation: pulse 2.4s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+.htag {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px; color: var(--muted);
+  letter-spacing: .10em; font-weight: 500;
+}
+
+.coord {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px; color: var(--muted);
+  min-width: 250px; text-align: right;
+  letter-spacing: .04em;
+}
+
+.vdiv { width: 1px; height: 28px; background: var(--border); margin: 0 2px; }
+
+/* ═══════════════════════════════════════════
+   EDIT PANEL
+   ═══════════════════════════════════════════ */
+.edit-panel {
+  height: 64px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 0 20px; gap: 8px;
+  flex-shrink: 0; z-index: 900; position: relative;
+}
+
+.plabel {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px; color: var(--muted-2);
+  letter-spacing: .18em; text-transform: uppercase;
+  white-space: nowrap; margin-right: 4px; font-weight: 500;
+}
+
+/* ═══════════════════════════════════════════
+   TOOL BUTTONS
+   ═══════════════════════════════════════════ */
+.tbtn {
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 14px; height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: 'Figtree', sans-serif;
+  font-size: 13px; font-weight: 500;
+  cursor: pointer;
+  transition: background .14s, border-color .14s, color .14s, box-shadow .14s;
+  white-space: nowrap; position: relative; user-select: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.tbtn:hover {
+  background: var(--accent-muted);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.tbtn:active { background: var(--accent-muted); border-color: var(--accent); }
+
+.tbtn.active {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.10);
+}
+
+.tbtn.danger:hover,
+.tbtn.danger.active {
+  background: var(--danger-muted);
+  border-color: var(--danger-border);
+  color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(220,38,38,.08);
+}
+
+/* ═══════════════════════════════════════════
+   DROPDOWN MENUS
+   ═══════════════════════════════════════════ */
+.ddmenu {
+  display: none; position: absolute;
+  top: calc(100% + 7px); left: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px;
+  flex-direction: column; gap: 1px;
+  z-index: 9999; min-width: 190px;
+  box-shadow: var(--shadow-lg);
+}
+
+.ddmenu.open { display: flex; }
+
+.dditem {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 12px; border-radius: 5px;
+  cursor: pointer; font-size: 13px; font-weight: 500;
+  color: var(--text-2);
+  transition: background .11s, color .11s;
+  white-space: nowrap; position: relative;
+}
+
+.dditem:hover { background: var(--accent-muted); color: var(--accent); }
+
+.ddsep { height: 1px; background: var(--border-2); margin: 3px 8px; }
+
+.subnest {
+  display: none; position: absolute;
+  left: 100%; top: -5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px;
+  flex-direction: column; gap: 1px;
+  z-index: 10000; min-width: 175px;
+  box-shadow: var(--shadow-lg);
+}
+
+.subnest.open { display: flex; }
+
+/* ═══════════════════════════════════════════
+   ACTIVE PILL
+   ═══════════════════════════════════════════ */
+.pill {
+  display: none; align-items: center; gap: 7px;
+  padding: 4px 12px; border-radius: 20px;
+  background: var(--accent-muted);
+  border: 1px solid var(--accent-border);
+  font-size: 11px; font-weight: 600;
+  color: var(--accent);
+  font-family: 'IBM Plex Mono', monospace;
+  letter-spacing: .07em;
+}
+
+.pill.show { display: flex; }
+
+.pill-x {
+  cursor: pointer; opacity: .55;
+  font-size: 14px; line-height: 1; margin-left: 1px;
+  transition: opacity .12s;
+}
+
+.pill-x:hover { opacity: 1; }
+
+/* ═══════════════════════════════════════════
+   FEATURE COUNT
+   ═══════════════════════════════════════════ */
+.fcount {
+  margin-left: auto;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px; color: var(--muted);
+  display: flex; align-items: center; gap: 7px;
+}
+
+.cbadge {
+  background: var(--accent-muted);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: 4px;
+  padding: 2px 9px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px; font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════
+   MAP
+   ═══════════════════════════════════════════ */
+#map { flex: 1; position: relative; z-index: 1; }
+
+/* ═══════════════════════════════════════════
+   MAP OVERLAYS / BADGES
+   ═══════════════════════════════════════════ */
+.mbadge {
+  position: absolute; z-index: 800;
+  background: rgba(255,255,255,.92);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  backdrop-filter: blur(6px);
+  letter-spacing: .06em;
+  transition: all .2s;
+  pointer-events: none;
+  color: var(--muted);
+  box-shadow: var(--shadow-sm);
+}
+
+#layerBadge { top: 12px; right: 12px; padding: 6px 13px; }
+#modeBadge  { bottom: 12px; left: 12px; padding: 6px 13px; }
+
+#modeBadge.drawing {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-muted);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.08), var(--shadow-sm);
+}
+
+#modeBadge.deleting {
+  color: var(--danger);
+  border-color: var(--danger-border);
+  background: var(--danger-muted);
+}
+
+/* ═══════════════════════════════════════════
+   FINISH POINT SESSION BANNER
+   ═══════════════════════════════════════════ */
+#finishBanner {
+  display: none;
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 850;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 20px 12px 18px;
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+}
+
+#finishBanner.show { display: flex; }
+
+.finish-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.finish-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  font-weight: 500;
+}
+
+.finish-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.finish-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px;
+  height: 40px;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-family: 'Figtree', sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, box-shadow .15s, transform .12s;
+  box-shadow: 0 2px 8px rgba(37,99,235,.30);
+  letter-spacing: .01em;
+}
+
+.finish-btn:hover {
+  background: var(--accent-hover);
+  box-shadow: 0 5px 16px rgba(37,99,235,.38);
+  transform: translateY(-1px);
+}
+
+.finish-btn:active { transform: none; }
+
+.finish-cancel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+  transition: color .13s, background .13s;
+  border: none;
+  background: none;
+  font-family: 'Figtree', sans-serif;
+}
+
+.finish-cancel:hover { color: var(--danger); background: var(--danger-muted); }
+
+/* ═══════════════════════════════════════════
+   SAVE BAR
+   ═══════════════════════════════════════════ */
+.save-bar {
+  height: 68px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center;
+  justify-content: space-between;
+  padding: 0 24px; flex-shrink: 0; z-index: 900;
+  box-shadow: 0 -1px 4px rgba(15,23,42,.05);
+}
+
+.sinfo { display: flex; flex-direction: column; gap: 3px; }
+
+.slabel {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px; color: var(--muted-2);
+  letter-spacing: .14em; text-transform: uppercase; font-weight: 500;
+}
+
+.sval { font-size: 13px; color: var(--text-2); }
+
+.save-btn {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 28px; height: 44px;
+  background: var(--accent); border: none; border-radius: 8px;
+  color: #fff;
+  font-family: 'Figtree', sans-serif;
+  font-size: 13.5px; font-weight: 600; letter-spacing: .02em;
+  cursor: pointer;
+  transition: background .16s, transform .12s, box-shadow .16s;
+  position: relative; overflow: hidden;
+  box-shadow: 0 2px 8px rgba(37,99,235,.28), 0 1px 2px rgba(37,99,235,.20);
+}
+
+.save-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,.12), transparent 60%);
+  pointer-events: none;
+}
+
+.save-btn:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(37,99,235,.35), 0 2px 4px rgba(37,99,235,.18);
+}
+
+.save-btn-mekorot {
+  background: #0e7a47;
+  box-shadow: 0 2px 8px rgba(14,122,71,.28), 0 1px 2px rgba(14,122,71,.20);
+}
+
+.save-btn-mekorot::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,.12), transparent 60%);
+  pointer-events: none;
+}
+
+.save-btn-mekorot:hover {
+  background: #065f36;
+  box-shadow: 0 6px 18px rgba(14,122,71,.35), 0 2px 4px rgba(14,122,71,.18);
+}
+
+
+/* ═══════════════════════════════════════════
+   MODALS
+   ═══════════════════════════════════════════ */
+.modal-bg {
+  display: none; position: fixed; inset: 0;
+  background: rgba(15,23,42,.38);
+  z-index: 20000; align-items: center; justify-content: center;
+  backdrop-filter: blur(5px);
+}
+
+.modal-bg.open { display: flex; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 32px 36px;
+  max-width: 430px; width: 92%;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-icon { font-size: 34px; margin-bottom: 14px; line-height: 1; }
+.modal-title { font-size: 16px; font-weight: 700; color: var(--text); margin-bottom: 10px; letter-spacing: -.01em; }
+.modal-body { font-size: 13px; color: var(--muted); line-height: 1.75; margin-bottom: 24px; }
+.modal-body strong { color: var(--text-2); font-weight: 600; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+.mbtn {
+  padding: 9px 22px; border-radius: 7px;
+  border: 1px solid transparent;
+  font-size: 13px; font-weight: 500;
+  cursor: pointer;
+  transition: background .14s, border-color .14s, color .14s, box-shadow .14s;
+  font-family: 'Figtree', sans-serif;
+}
+
+.mbtn.cancel { background: var(--surface-3); color: var(--text-2); border-color: var(--border); }
+.mbtn.cancel:hover { border-color: var(--accent-border); color: var(--accent); background: var(--accent-muted); }
+.mbtn.del { background: var(--danger-muted); color: var(--danger); border-color: var(--danger-border); }
+.mbtn.del:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+.mbtn.ok { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 2px 6px rgba(37,99,235,.22); }
+.mbtn.ok:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.mbtn.warn { background: var(--warn-muted); color: var(--warn); border-color: var(--warn-border); }
+.mbtn.warn:hover { background: var(--warn); color: #fff; border-color: var(--warn); }
+
+/* ═══════════════════════════════════════════
+   FILENAME INPUT
+   ═══════════════════════════════════════════ */
+.field-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px; color: var(--muted);
+  letter-spacing: .13em; text-transform: uppercase;
+  margin-bottom: 6px; display: block; font-weight: 500;
+}
+
+.text-input {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 7px; padding: 10px 13px;
+  color: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+  box-shadow: inset 0 1px 2px rgba(15,23,42,.04);
+}
+
+.text-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.12), inset 0 1px 2px rgba(15,23,42,.04);
+}
+
+.text-input::placeholder { color: var(--muted-2); }
+.input-hint { font-size: 11px; color: var(--muted-2); margin-top: 6px; font-family: 'IBM Plex Mono', monospace; }
+
+/* ═══════════════════════════════════════════
+   TOAST
+   ═══════════════════════════════════════════ */
+#toast {
+  position: fixed; bottom: 86px; right: 24px; z-index: 99999;
+  display: flex; align-items: center; gap: 9px;
+  padding: 11px 18px; border-radius: 8px;
+  font-size: 13px; font-weight: 500;
+  opacity: 0; transform: translateY(8px);
+  transition: all .22s cubic-bezier(.34,1.56,.64,1);
+  pointer-events: none;
+  box-shadow: var(--shadow-md);
+  border: 1px solid transparent;
+}
+
+#toast.show  { opacity: 1; transform: translateY(0); }
+#toast.ok    { background: var(--ok-muted);    color: var(--ok);     border-color: #a7f3d0; }
+#toast.err   { background: var(--danger-muted); color: var(--danger); border-color: var(--danger-border); }
+#toast.info  { background: var(--accent-muted); color: var(--accent); border-color: var(--accent-border); }
+
+/* ═══════════════════════════════════════════
+   LEAFLET OVERRIDES
+   ═══════════════════════════════════════════ */
+.leaflet-draw-toolbar { display: none !important; }
+
+.leaflet-control-zoom {
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important; overflow: hidden;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--text-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+  font-size: 16px !important;
+  transition: background .12s, color .12s !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: var(--accent-muted) !important;
+  color: var(--accent) !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(255,255,255,.85) !important;
+  color: var(--muted-2) !important;
+  font-size: 9px !important;
+  border-radius: 4px 0 0 0 !important;
+}
+
+.leaflet-control-attribution a { color: var(--muted) !important; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="brand">
+    <div class="brand-icon"></div>
+    <div>
+      <div class="brand-name">GeoPortal · Israel</div>
+      <div class="brand-sub">Spatial Data Management System</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot"></div>
+    <span class="htag">LIVE · Session Active</span>
+    <div class="vdiv"></div>
+    <div class="coord" id="coordDisplay">Move cursor over map</div>
+  </div>
+</header>
+
+<!-- EDIT PANEL -->
+<div class="edit-panel">
+  <span class="plabel">Edit Panel</span>
+  <div class="vdiv"></div>
+
+  <!-- CREATE -->
+  <div style="position:relative">
+    <button class="tbtn" id="btnCreate" onclick="toggleRoot(event)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Create
+      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+
+    <div class="ddmenu" id="rootMenu">
+      <!-- POINT -->
+      <div class="dditem" onclick="requestDraw('point')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 14 8 14s8-8.75 8-14a8 8 0 0 0-8-8z"/></svg>
+        Point
+      </div>
+      <div class="ddsep"></div>
+      <!-- LINE -->
+      <div class="dditem" id="lineItem" onmouseenter="openNest('lineNest')" onclick="openNest('lineNest')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="3"/></svg>
+        Line
+        <svg style="margin-left:auto" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 6 15 12 9 18"/></svg>
+        <div class="subnest" id="lineNest">
+          <div class="dditem" onclick="requestDraw('line')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+            Line (2-point)
+          </div>
+          <div class="dditem" onclick="requestDraw('polyline')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 20 10 8 16 14 20 4"/></svg>
+            Polyline (multi-segment)
+          </div>
+        </div>
+      </div>
+      <div class="ddsep"></div>
+      <!-- POLYGON -->
+      <div class="dditem" id="polyItem" onclick="requestDraw('polygon')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 20 2 20"/></svg>
+        Polygon
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVE PILL -->
+  <div class="pill" id="activePill">
+    <span id="pillText"></span>
+    <span class="pill-x" onclick="cancelDraw()" title="Cancel (Esc)">✕</span>
+  </div>
+
+  <div class="vdiv"></div>
+
+  <!-- UNDO -->
+  <button class="tbtn" onclick="undoLast()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+    Undo
+  </button>
+
+  <!-- DELETE -->
+  <button class="tbtn danger" onclick="openDeleteModal()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+    Delete
+  </button>
+
+  <div class="fcount">Features:&nbsp;<span class="cbadge" id="featureCount">0</span></div>
+</div>
+
+<!-- MAP -->
+<div id="map">
+  <div class="mbadge" id="layerBadge">▪ Esri World Imagery &nbsp;|&nbsp; ▪ Boundaries &amp; Places</div>
+  <div class="mbadge" id="modeBadge">MODE · SELECT</div>
+
+  <!-- FINISH POINT SESSION BANNER -->
+  <div id="finishBanner">
+    <div class="finish-info">
+      <span class="finish-label">Point mode active</span>
+      <span class="finish-count" id="finishCount">0 points placed</span>
+    </div>
+    <button class="finish-btn" onclick="finishPointSession()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      Finish Placing Points
+    </button>
+    <button class="finish-cancel" onclick="cancelDraw()" title="Cancel and discard">Cancel</button>
+  </div>
+</div>
+
+<!-- SAVE BAR -->
+<div class="save-bar">
+  <div class="sinfo">
+    <span class="slabel">Export</span>
+    <span class="sval" id="saveInfo">No features to export</span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <button class="save-btn" onclick="openSaveModal()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Save in the תיאום תשתיות format
+    </button>
+    <button class="save-btn save-btn-mekorot" onclick="openMekorotModal()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Save in the מקורות format
+    </button>
+  </div>
+</div>
+
+<!-- ══ MODAL: SWITCH TYPE WARNING ══ -->
+<div class="modal-bg" id="switchModal">
+  <div class="modal">
+    <div class="modal-icon">🔄</div>
+    <div class="modal-title">Switch Draw Type?</div>
+    <div class="modal-body" id="switchModalBody">
+      You already have features on the map drawn with a different geometry type.<br><br>
+      Switching will <strong>clear all existing features</strong>. Do you want to continue?
+    </div>
+    <div class="modal-actions">
+      <button class="mbtn cancel" onclick="closeSwitchModal()">Cancel</button>
+      <button class="mbtn warn" onclick="confirmSwitch()">Switch &amp; Clear</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: DELETE WARNING ══ -->
+<div class="modal-bg" id="deleteModal">
+  <div class="modal">
+    <div class="modal-icon">⚠️</div>
+    <div class="modal-title">Delete All Drawn Features?</div>
+    <div class="modal-body">
+      This will permanently remove <strong id="delCount">all</strong> drawn feature(s) from the map.<br><br>
+      This action <strong>cannot be undone</strong>.
+    </div>
+    <div class="modal-actions">
+      <button class="mbtn cancel" onclick="closeModal('deleteModal')">Cancel</button>
+      <button class="mbtn del" onclick="confirmDelete()">Yes, Delete All</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: SAVE / FILENAME ══ -->
+<div class="modal-bg" id="saveModal">
+  <div class="modal">
+    <div class="modal-icon">💾</div>
+    <div class="modal-title">Export as Shapefile</div>
+    <div class="modal-body" style="margin-bottom:16px">
+      Your features will be reprojected to <strong>ITM (EPSG:2039)</strong> and packaged as a ZIP archive containing one Shapefile per geometry type.
+    </div>
+    <label class="field-label" for="filenameInput">Archive name</label>
+    <input class="text-input" id="filenameInput" type="text" placeholder="e.g. my_layer" spellcheck="false"/>
+    <div class="input-hint">.zip will be appended automatically</div>
+    <div class="modal-actions" style="margin-top:22px">
+      <button class="mbtn cancel" onclick="closeModal('saveModal')">Cancel</button>
+      <button class="mbtn ok" onclick="doSave()">Download ZIP</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: MEKOROT SAVE / FILENAME ══ -->
+<div class="modal-bg" id="mekorotModal">
+  <div class="modal">
+    <div class="modal-icon">💧</div>
+    <div class="modal-title">Export — Mekorot Format</div>
+    <div class="modal-body" style="margin-bottom:16px">
+      Your features will be reprojected to <strong>ITM (EPSG:2039)</strong> and packaged as a ZIP archive containing a single Shapefile: <strong>SHP, SHX, DBF</strong>.<br><br>
+      Only <strong>simple polygons</strong> are supported — no holes, no MultiPolygon. The polygon boundary must not self-intersect.
+    </div>
+    <label class="field-label" for="mekorotFilenameInput">Archive name</label>
+    <input class="text-input" id="mekorotFilenameInput" type="text" placeholder="e.g. mekorot_layer" spellcheck="false"/>
+    <div class="input-hint">.zip will be appended automatically</div>
+    <div class="modal-actions" style="margin-top:22px">
+      <button class="mbtn cancel" onclick="closeModal('mekorotModal')">Cancel</button>
+      <button class="mbtn ok" onclick="doMekorotSave()">Download ZIP</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  ITM — EPSG:2039
+// ══════════════════════════════════════════════════
+proj4.defs('EPSG:2039',
+  '+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 ' +
+  '+k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 ' +
+  '+towgs84=-48,55,52,0,0,0,0 +units=m +no_defs');
+
+function toITM(lng, lat){ return proj4('EPSG:4326','EPSG:2039',[lng, lat]); }
+
+// ══════════════════════════════════════════════════
+//  MAP
+// ══════════════════════════════════════════════════
+const map = L.map('map',{center:[31.5,34.9],zoom:8});
+L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {attribution:'Tiles © Esri',maxZoom:19}).addTo(map);
+L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:19,opacity:.85}).addTo(map);
+map.on('mousemove',e=>{
+  document.getElementById('coordDisplay').textContent =
+    `LAT ${e.latlng.lat.toFixed(5)}   LNG ${e.latlng.lng.toFixed(5)}`;
+});
+
+// ══════════════════════════════════════════════════
+//  FEATURE LAYER
+// ══════════════════════════════════════════════════
+const drawnItems = new L.FeatureGroup().addTo(map);
+let history = [];
+const STYLE = {color:'#00b4d8',fillColor:'#00b4d8',fillOpacity:.18,weight:2};
+
+// Geometry categories: 'point' | 'line' | 'polygon' | null
+let activeCategory = null; // the category currently on map
+
+function geomCategory(type){
+  if(type==='point') return 'point';
+  if(type==='line'||type==='polyline') return 'line';
+  return 'polygon';
+}
+
+function countFeatures(){ let n=0; drawnItems.eachLayer(()=>n++); return n; }
+
+function refreshUI(){
+  const n = countFeatures();
+  document.getElementById('featureCount').textContent = n;
+  document.getElementById('saveInfo').textContent =
+    n===0 ? 'No features to export'
+          : `${n} feature${n>1?'s':''} ready — Shapefile / ITM / ZIP`;
+}
+
+// ══════════════════════════════════════════════════
+//  DRAW CONTROL (toolbar hidden, driven by code)
+// ══════════════════════════════════════════════════
+const dc = new L.Control.Draw({
+  draw:{
+    polygon:{shapeOptions:STYLE},
+    polyline:{shapeOptions:{...STYLE,fill:false}},
+    rectangle:{shapeOptions:STYLE},
+    marker:true,
+    circle:false,circlemarker:false
+  },
+  edit:{featureGroup:drawnItems,remove:false}
+});
+map.addControl(dc);
+
+// ── Point session state ──────────────────────────
+let pointSessionActive = false;
+let pointSessionCount  = 0;
+
+function updateFinishBanner(){
+  const n = pointSessionCount;
+  document.getElementById('finishCount').textContent =
+    n === 0 ? 'No points placed yet'
+    : `${n} point${n > 1 ? 's' : ''} placed`;
+}
+
+function showFinishBanner(show){
+  document.getElementById('finishBanner').classList.toggle('show', show);
+}
+
+function finishPointSession(){
+  pointSessionActive = false;
+  if(currentDrawer){ currentDrawer.disable(); currentDrawer = null; }
+  showFinishBanner(false);
+  document.getElementById('activePill').classList.remove('show');
+  document.getElementById('btnCreate').classList.remove('active');
+  setMode('select');
+  const n = pointSessionCount;
+  pointSessionCount = 0;
+  showToast(`${n} point${n !== 1 ? 's' : ''} added`, 'ok');
+}
+
+map.on(L.Draw.Event.CREATED, e => {
+  drawnItems.addLayer(e.layer);
+  history.push(e.layer);
+  refreshUI();
+
+  if(pointSessionActive){
+    // Stay in point mode — re-enable marker drawer immediately
+    pointSessionCount++;
+    updateFinishBanner();
+    currentDrawer = new L.Draw.Marker(map);
+    currentDrawer.enable();
+    // Don't hide pill or reset mode
+    return;
+  }
+
+  document.getElementById('activePill').classList.remove('show');
+  document.getElementById('btnCreate').classList.remove('active');
+  setMode('select');
+  currentDrawer = null;
+  showToast('Feature added','ok');
+});
+
+// ══════════════════════════════════════════════════
+//  DRAW STATE
+// ══════════════════════════════════════════════════
+let currentDrawer = null;
+let pendingType   = null;
+
+const TYPE_LABEL = {
+  point:'POINT MODE', line:'LINE (2-PT)',
+  polyline:'POLYLINE', polygon:'POLYGON'
+};
+
+function requestDraw(type){
+  closeAllMenus();
+  const cat = geomCategory(type);
+
+  if(countFeatures() > 0 && activeCategory !== null && activeCategory !== cat){
+    pendingType = type;
+    document.getElementById('switchModal').classList.add('open');
+    return;
+  }
+  activateDraw(type);
+}
+
+function confirmSwitch(){
+  closeModal('switchModal');
+  drawnItems.clearLayers();
+  history = [];
+  activeCategory = null;
+  pointSessionActive = false;
+  pointSessionCount  = 0;
+  showFinishBanner(false);
+  refreshUI();
+  activateDraw(pendingType);
+  pendingType = null;
+}
+
+function closeSwitchModal(){ closeModal('switchModal'); pendingType = null; }
+
+function activateDraw(type){
+  if(currentDrawer){ currentDrawer.disable(); currentDrawer = null; }
+
+  if(type === 'point'){
+    pointSessionActive = true;
+    pointSessionCount  = 0;
+    currentDrawer = new L.Draw.Marker(map);
+    updateFinishBanner();
+    showFinishBanner(true);
+  } else if(type === 'line'){
+    currentDrawer = new L.Draw.Polyline(map,
+      {shapeOptions:{...STYLE,fill:false}, maxPoints:2});
+  } else if(type === 'polyline'){
+    currentDrawer = new L.Draw.Polyline(map,
+      {shapeOptions:{...STYLE,fill:false}});
+  } else if(type === 'polygon'){
+    currentDrawer = new L.Draw.Polygon(map, {shapeOptions:STYLE});
+  } else if(type === 'rectangle'){
+    currentDrawer = new L.Draw.Rectangle(map, {shapeOptions:STYLE});
+  }
+
+  activeCategory = geomCategory(type);
+  currentDrawer.enable();
+  document.getElementById('btnCreate').classList.add('active');
+  document.getElementById('pillText').textContent = TYPE_LABEL[type];
+  document.getElementById('activePill').classList.add('show');
+  setMode('drawing', TYPE_LABEL[type]);
+}
+
+function cancelDraw(){
+  if(currentDrawer){ currentDrawer.disable(); currentDrawer = null; }
+  pointSessionActive = false;
+  pointSessionCount  = 0;
+  showFinishBanner(false);
+  document.getElementById('activePill').classList.remove('show');
+  document.getElementById('btnCreate').classList.remove('active');
+  setMode('select');
+}
+
+document.addEventListener('keydown', e => { if(e.key === 'Escape') cancelDraw(); });
+
+// ══════════════════════════════════════════════════
+//  UNDO
+// ══════════════════════════════════════════════════
+function undoLast(){
+  if(!history.length){ showToast('Nothing to undo','info'); return; }
+  drawnItems.removeLayer(history.pop());
+  if(countFeatures()===0) activeCategory=null;
+  refreshUI();
+  showToast('Last feature removed','info');
+}
+
+// ══════════════════════════════════════════════════
+//  DELETE
+// ══════════════════════════════════════════════════
+function openDeleteModal(){
+  const n = countFeatures();
+  if(n===0){ showToast('No features to delete','info'); return; }
+  document.getElementById('delCount').textContent = n;
+  document.getElementById('deleteModal').classList.add('open');
+}
+function confirmDelete(){
+  drawnItems.clearLayers(); history=[]; activeCategory=null;
+  refreshUI(); closeModal('deleteModal');
+  showToast('All features deleted','info');
+}
+
+// ══════════════════════════════════════════════════
+//  SAVE MODAL
+// ══════════════════════════════════════════════════
+function openSaveModal(){
+  if(countFeatures()===0){ showToast('No features to export — draw something first','err'); return; }
+  // suggest a default name
+  const d = new Date().toISOString().slice(0,10);
+  document.getElementById('filenameInput').value = `geoportal_israel_${d}`;
+  document.getElementById('saveModal').classList.add('open');
+  setTimeout(()=>document.getElementById('filenameInput').select(), 50);
+}
+
+// ══════════════════════════════════════════════════
+//  MODE BADGE
+// ══════════════════════════════════════════════════
+function setMode(mode,sub){
+  const el = document.getElementById('modeBadge');
+  el.className = 'mbadge';
+  if(mode==='drawing'){ el.classList.add('drawing'); el.textContent=`MODE · DRAW ${sub||''}`; }
+  else el.textContent = 'MODE · SELECT';
+}
+
+// ══════════════════════════════════════════════════
+//  MENUS
+// ══════════════════════════════════════════════════
+function closeAllMenus(){
+  document.querySelectorAll('.ddmenu,.subnest').forEach(m=>m.classList.remove('open'));
+}
+function toggleRoot(e){
+  e.stopPropagation();
+  const m = document.getElementById('rootMenu');
+  const was = m.classList.contains('open');
+  closeAllMenus();
+  if(!was) m.classList.add('open');
+}
+function openNest(id){
+  document.querySelectorAll('.subnest').forEach(m=>m.classList.remove('open'));
+  document.getElementById(id).classList.add('open');
+}
+document.addEventListener('click', closeAllMenus);
+document.getElementById('rootMenu').addEventListener('click', e=>e.stopPropagation());
+
+// ══════════════════════════════════════════════════
+//  MODAL HELPERS
+// ══════════════════════════════════════════════════
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+
+// ══════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════
+let ttimer;
+function showToast(msg,type='info'){
+  const el = document.getElementById('toast');
+  el.textContent=msg; el.className=`show ${type}`;
+  clearTimeout(ttimer); ttimer=setTimeout(()=>el.className='',3200);
+}
+
+// ══════════════════════════════════════════════════
+//  SHAPEFILE BINARY WRITER  — FIXED & VERIFIED
+//
+//  Shapefile spec reference:
+//  ESRI Shapefile Technical Description (July 1998)
+//
+//  Point record (type 1):
+//    4 bytes  shape type (LE int32) = 1
+//    8 bytes  X  (LE double)
+//    8 bytes  Y  (LE double)
+//    total content = 20 bytes
+//
+//  Polyline / Polygon record (type 3 / 5):
+//    4  bytes  shape type (LE int32)
+//   32  bytes  bounding box (4 × LE double: Xmin,Ymin,Xmax,Ymax)
+//    4  bytes  NumParts  (LE int32)  = 1
+//    4  bytes  NumPoints (LE int32)  = N
+//    4  bytes  Parts[0]  (LE int32)  = 0   ← start index of part 0
+//   N×16 bytes  Points array (N × 2 LE doubles)
+//    total content = 4+32+4+4+4 + N×16 = 48 + N×16 bytes
+// ══════════════════════════════════════════════════
+
+// ─── Low-level writers ───────────────────────────
+function wi32le(b,o,v){
+  b[o]   =  v        & 0xff;
+  b[o+1] = (v >>  8) & 0xff;
+  b[o+2] = (v >> 16) & 0xff;
+  b[o+3] = (v >> 24) & 0xff;
+}
+function wi32be(b,o,v){
+  b[o]   = (v >> 24) & 0xff;
+  b[o+1] = (v >> 16) & 0xff;
+  b[o+2] = (v >>  8) & 0xff;
+  b[o+3] =  v        & 0xff;
+}
+const _dvBuf = new ArrayBuffer(8);
+const _dv    = new DataView(_dvBuf);
+function wf64(b,o,v){
+  _dv.setFloat64(0,v,true);
+  for(let i=0;i<8;i++) b[o+i]=_dv.getUint8(i);
+}
+
+// ─── Build one SHP record body (content only, no record header) ───
+function buildRecordBody(rec){
+  if(rec.shpType === 1){
+    // Point: type(4) + X(8) + Y(8) = 20 bytes
+    const b = new Uint8Array(20);
+    wi32le(b, 0, 1);
+    wf64(b,  4, rec.x);
+    wf64(b, 12, rec.y);
+    return b;
+  }
+
+  // Polyline (3) or Polygon (5)
+  // Content = 4 + 32 + 4 + 4 + 4 + N*16 = 48 + N*16
+  const pts = rec.points;
+  const N   = pts.length;
+  const b   = new Uint8Array(48 + N * 16);
+  let o = 0;
+
+  wi32le(b, o, rec.shpType); o += 4;           // shape type
+
+  // Bounding box
+  let mnX=Infinity,mnY=Infinity,mxX=-Infinity,mxY=-Infinity;
+  for(let i=0;i<N;i++){
+    const [x,y]=pts[i];
+    if(x<mnX)mnX=x; if(x>mxX)mxX=x;
+    if(y<mnY)mnY=y; if(y>mxY)mxY=y;
+  }
+  wf64(b,o,mnX); o+=8;
+  wf64(b,o,mnY); o+=8;
+  wf64(b,o,mxX); o+=8;
+  wf64(b,o,mxY); o+=8;                         // o = 36
+
+  wi32le(b,o,1); o+=4;                          // NumParts = 1
+  wi32le(b,o,N); o+=4;                          // NumPoints = N
+  wi32le(b,o,0); o+=4;                          // Parts[0] = 0  (o = 48)
+
+  for(let i=0;i<N;i++){
+    wf64(b,o,pts[i][0]); o+=8;
+    wf64(b,o,pts[i][1]); o+=8;
+  }
+  return b;
+}
+
+// ─── Build full SHP + SHX ─────────────────────────
+function buildSHPandSHX(records){
+  // records: array of {shpType, x?, y?, points?}
+  const bodies = records.map(buildRecordBody);
+
+  // Total file length in bytes
+  const contentLen = bodies.reduce((s,b)=>s+8+b.length, 0);
+  const fileLen    = 100 + contentLen; // bytes
+
+  // SHP buffer
+  const shp = new Uint8Array(fileLen);
+
+  // File header
+  wi32be(shp,  0, 9994);          // file code
+  wi32be(shp, 24, fileLen / 2);   // file length in 16-bit words
+  wi32le(shp, 28, 1000);          // version
+  wi32le(shp, 32, records[0].shpType); // shape type
+
+  // Global bounding box (offsets 36–99)
+  let mnX=Infinity,mnY=Infinity,mxX=-Infinity,mxY=-Infinity;
+  records.forEach(r=>{
+    const pts = r.shpType===1 ? [[r.x,r.y]] : r.points;
+    pts.forEach(([x,y])=>{
+      if(x<mnX)mnX=x; if(x>mxX)mxX=x;
+      if(y<mnY)mnY=y; if(y>mxY)mxY=y;
+    });
+  });
+  wf64(shp,36,mnX); wf64(shp,44,mnY);
+  wf64(shp,52,mxX); wf64(shp,60,mxY);
+  // Z and M ranges stay 0
+
+  // Records
+  let off=100, recNum=1;
+  bodies.forEach(body=>{
+    wi32be(shp, off,   recNum++);      // record number (1-based, BE)
+    wi32be(shp, off+4, body.length/2); // content length in 16-bit words (BE)
+    shp.set(body, off+8);
+    off += 8 + body.length;
+  });
+
+  // SHX buffer
+  const shxLen = 100 + records.length * 8;
+  const shx    = new Uint8Array(shxLen);
+  wi32be(shx,  0, 9994);
+  wi32be(shx, 24, shxLen / 2);
+  wi32le(shx, 28, 1000);
+  wi32le(shx, 32, records[0].shpType);
+  wf64(shx,36,mnX); wf64(shx,44,mnY);
+  wf64(shx,52,mxX); wf64(shx,60,mxY);
+
+  let shxOff=100, dataWordOff=50; // 100/2 = 50 words for header
+  bodies.forEach(body=>{
+    wi32be(shx, shxOff,   dataWordOff);          // offset of record in SHP (words)
+    wi32be(shx, shxOff+4, body.length/2);        // content length (words)
+    shxOff      += 8;
+    dataWordOff += (8 + body.length) / 2;
+  });
+
+  return { shp, shx };
+}
+
+// ─── DBF: one field FID (numeric, 10 chars) ───────
+function buildDBF(count){
+  // Header: 32 bytes file header + 32 bytes per field + 1 terminator
+  const numFields  = 1;
+  const headerSize = 32 + numFields*32 + 1;
+  const recordSize = 1 + 10;  // deletion flag + FID
+  const totalSize  = headerSize + count * recordSize;
+
+  const buf = new Uint8Array(totalSize);
+  const now = new Date();
+  buf[0] = 3;                          // dBASE III
+  buf[1] = now.getFullYear() - 1900;
+  buf[2] = now.getMonth() + 1;
+  buf[3] = now.getDate();
+  wi32le(buf, 4, count);               // number of records
+  buf[8]  = headerSize & 0xff;         // header size LE
+  buf[9]  = (headerSize >> 8) & 0xff;
+  buf[10] = recordSize & 0xff;         // record size LE
+  buf[11] = (recordSize >> 8) & 0xff;
+
+  // Field descriptor at offset 32
+  const enc = new TextEncoder();
+  const fname = enc.encode('FID');
+  buf.set(fname, 32);                  // field name (up to 11 bytes)
+  buf[32+11] = 0x4e;                   // 'N' — numeric
+  buf[32+16] = 10;                     // field length
+  buf[32+17] = 0;                      // decimal count
+
+  buf[headerSize - 1] = 0x0d;         // field descriptor terminator
+
+  // Records
+  let off = headerSize;
+  for(let i=0; i<count; i++){
+    buf[off] = 0x20;                   // not deleted
+    const s = String(i+1).padStart(10,' ');
+    buf.set(enc.encode(s), off+1);
+    off += recordSize;
+  }
+  return buf;
+}
+
+// ─── PRJ — ITM / EPSG:2039 WKT ───────────────────
+const PRJ_ITM =
+  'PROJCS["Israeli_Transverse_Mercator",' +
+  'GEOGCS["GCS_GRS_1980_IUGG_1980",' +
+    'DATUM["D_GRS_1980",SPHEROID["GRS_1980",6378137.0,298.257222101]],' +
+    'PRIMEM["Greenwich",0.0],' +
+    'UNIT["Degree",0.0174532925199433]],' +
+  'PROJECTION["Transverse_Mercator"],' +
+  'PARAMETER["False_Easting",219529.584],' +
+  'PARAMETER["False_Northing",626907.39],' +
+  'PARAMETER["Central_Meridian",35.2045169444444],' +
+  'PARAMETER["Scale_Factor",1.0000067],' +
+  'PARAMETER["Latitude_Of_Origin",31.7343936111111],' +
+  'UNIT["Meter",1.0]]';
+
+// ─── Convert Leaflet layer → SHP record ───────────
+function layerToRecord(layer){
+  if(layer instanceof L.Marker){
+    const {lat,lng} = layer.getLatLng();
+    const [x,y] = toITM(lng,lat);
+    return { shpType:1, x, y };
+  }
+  if(layer instanceof L.Rectangle || layer instanceof L.Polygon){
+    const raw = layer.getLatLngs();
+    // getLatLngs may return [[ring]] or [ring]
+    const ring = Array.isArray(raw[0]) ? raw[0] : raw;
+    const pts  = ring.map(ll=>toITM(ll.lng,ll.lat));
+    // Close the ring (required by shapefile spec for polygons)
+    if(pts.length>0){
+      const first=pts[0], last=pts[pts.length-1];
+      if(first[0]!==last[0] || first[1]!==last[1]) pts.push([...first]);
+    }
+    return { shpType:5, points:pts };
+  }
+  if(layer instanceof L.Polyline){
+    const lls = layer.getLatLngs();
+    return { shpType:3, points:lls.map(ll=>toITM(ll.lng,ll.lat)) };
+  }
+  return null;
+}
+
+// ─── Main export ─────────────────────────────────
+async function doSave(){
+  const rawName = (document.getElementById('filenameInput').value||'').trim();
+  if(!rawName){ showToast('Please enter a filename','err'); return; }
+  // sanitize
+  const safeName = rawName.replace(/[\/\\?%*:|"<>]/g,'_');
+
+  const groups = { point:[], polyline:[], polygon:[] };
+
+  drawnItems.eachLayer(layer=>{
+    const r = layerToRecord(layer);
+    if(!r) return;
+    if(r.shpType===1) groups.point.push(r);
+    else if(r.shpType===3) groups.polyline.push(r);
+    else if(r.shpType===5) groups.polygon.push(r);
+  });
+
+  const zip  = new JSZip();
+  const names = { point:'points', polyline:'lines', polygon:'polygons' };
+  let   total = 0;
+
+  Object.entries(groups).forEach(([key,recs])=>{
+    if(!recs.length) return;
+    total += recs.length;
+    const nm = names[key];
+    const {shp,shx} = buildSHPandSHX(recs);
+    const dbf = buildDBF(recs.length);
+    zip.file(`${nm}.shp`, shp);
+    zip.file(`${nm}.shx`, shx);
+    zip.file(`${nm}.dbf`, dbf);
+    zip.file(`${nm}.prj`, PRJ_ITM);
+  });
+
+  if(total===0){ showToast('No features to save','err'); return; }
+
+  closeModal('saveModal');
+
+  const blob = await zip.generateAsync({type:'blob'});
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = safeName.endsWith('.zip') ? safeName : safeName+'.zip';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`Exported ${total} feature(s) — ${safeName}.zip`,'ok');
+}
+
+// Allow Enter key in filename field to trigger save
+document.getElementById('filenameInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter') doSave();
+});
+
+// ══════════════════════════════════════════════════
+//  MEKOROT EXPORT
+//  Requirements (from spec image):
+//  - ZIP containing SHP + SHX + DBF (+ PRJ for CRS documentation)
+//  - Polygons only — simple polygon, no holes, no MultiPolygon
+//  - ITM (EPSG:2039) coordinates — New Israeli Grid
+//  - Polygon boundary must not self-intersect
+// ══════════════════════════════════════════════════
+
+function openMekorotModal(){
+  if(countFeatures()===0){ showToast('No features to export — draw something first','err'); return; }
+
+  // Validate: only polygons allowed
+  let hasNonPolygon = false;
+  let polyCount = 0;
+  drawnItems.eachLayer(layer=>{
+    if(layer instanceof L.Polygon){ polyCount++; }
+    else { hasNonPolygon = true; }
+  });
+
+  if(hasNonPolygon){
+    showToast('Mekorot format supports polygons only — delete points/lines first','err');
+    return;
+  }
+  if(polyCount === 0){ showToast('No polygons to export','err'); return; }
+
+  const d = new Date().toISOString().slice(0,10);
+  document.getElementById('mekorotFilenameInput').value = `mekorot_${d}`;
+  document.getElementById('mekorotModal').classList.add('open');
+  setTimeout(()=>document.getElementById('mekorotFilenameInput').select(), 50);
+}
+
+// Segment-pair self-intersection test (O(n²) — fine for typical polygon sizes)
+function ringIsSelfIntersecting(pts){
+  const n = pts.length - 1; // exclude closing duplicate
+  if(n < 4) return false;
+  function cross2d(ax,ay,bx,by){ return ax*by - ay*bx; }
+  function segIntersect(p1,p2,p3,p4){
+    const d1x=p2[0]-p1[0], d1y=p2[1]-p1[1];
+    const d2x=p4[0]-p3[0], d2y=p4[1]-p3[1];
+    const denom = cross2d(d1x,d1y,d2x,d2y);
+    if(Math.abs(denom)<1e-10) return false;
+    const dx=p3[0]-p1[0], dy=p3[1]-p1[1];
+    const t = cross2d(dx,dy,d2x,d2y)/denom;
+    const u = cross2d(dx,dy,d1x,d1y)/denom;
+    return t>1e-10 && t<1-1e-10 && u>1e-10 && u<1-1e-10;
+  }
+  for(let i=0;i<n;i++){
+    for(let j=i+2;j<n;j++){
+      if(i===0 && j===n-1) continue; // adjacent closing edge — skip
+      if(segIntersect(pts[i],pts[i+1],pts[j],pts[j+1])) return true;
+    }
+  }
+  return false;
+}
+
+async function doMekorotSave(){
+  const rawName = (document.getElementById('mekorotFilenameInput').value||'').trim();
+  if(!rawName){ showToast('Please enter a filename','err'); return; }
+  const safeName = rawName.replace(/[\/\\?%*:|"<>]/g,'_');
+
+  const recs = [];
+  let validationError = null;
+
+  drawnItems.eachLayer(layer=>{
+    if(validationError) return;
+    if(!(layer instanceof L.Polygon)) return;
+
+    const raw  = layer.getLatLngs();
+    // getLatLngs can return [[ring]] or [ring]
+    const ring = Array.isArray(raw[0]) ? raw[0] : raw;
+
+    // Reproject each vertex to ITM
+    const pts = ring.map(ll=>toITM(ll.lng,ll.lat));
+
+    // Close ring (shapefile polygon spec requires first === last)
+    if(pts.length>0){
+      const first=pts[0], last=pts[pts.length-1];
+      if(first[0]!==last[0] || first[1]!==last[1]) pts.push([...first]);
+    }
+
+    if(pts.length < 4){
+      validationError = 'A polygon must have at least 3 points';
+      return;
+    }
+
+    if(ringIsSelfIntersecting(pts)){
+      validationError = 'Error: polygon boundary self-intersects. Fix the shape and try again.';
+      return;
+    }
+
+    recs.push({ shpType:5, points:pts });
+  });
+
+  if(validationError){ showToast(validationError,'err'); return; }
+  if(!recs.length){ showToast('No valid polygon features found','err'); return; }
+
+  // Build single Shapefile set for all polygons
+  const {shp,shx} = buildSHPandSHX(recs);
+  const dbf = buildDBF(recs.length);
+
+  const zip = new JSZip();
+  // Mekorot spec: exactly 3 files — SHP, SHX, DBF (no PRJ)
+  zip.file('layer.shp', shp);
+  zip.file('layer.shx', shx);
+  zip.file('layer.dbf', dbf);
+
+  closeModal('mekorotModal');
+
+  const blob = await zip.generateAsync({type:'blob'});
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = safeName.endsWith('.zip') ? safeName : safeName+'.zip';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`Exported ${recs.length} polygon(s) — ${safeName}.zip`, 'ok');
+}
+
+document.getElementById('mekorotFilenameInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter') doMekorotSave();
+});
+
+refreshUI();
+</script>
+</body>
+</html>
